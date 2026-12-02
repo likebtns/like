@@ -33,6 +33,7 @@
   .pill:hover { border-color: #eb5757; }
   .pill:active { transform: scale(.96); }
   .pill.on { color: #eb5757; background: rgba(235, 87, 87, .12); border-color: #eb5757; }
+  #count { min-width: 1ch; text-align: left; }
   .pill svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .pill.on svg { fill: #eb5757; }
   .pill.pop svg { animation: pop .3s ease; }
@@ -43,7 +44,7 @@
 <body>
   <button class="pill" id="btn" type="button" aria-pressed="false" aria-label="좋아요">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
-    <span id="count">0</span>
+    <span id="count"></span>
   </button>
 <script>
   // 숫자는 구글 시트 "노션 좋아요 카운터 (운영가이드)"에 저장돼요 (Apps Script API, 세션 제한 없음)
@@ -51,6 +52,9 @@
   const params = new URLSearchParams(location.search);
   const ID = (params.get("id") || "sales-guide-v16").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 80);
   const KEY = "thehyoosik-liked:" + ID;   // 이 브라우저에서 눌렀는지 기억
+  const CKEY = "thehyoosik-count:" + ID;  // 마지막으로 본 숫자 (열자마자 바로 보여주기용)
+  const lastCount = () => { try { const v = localStorage.getItem(CKEY); return v === null ? null : Number(v); } catch (e) { return null; } };
+  const saveCount = (n) => { try { localStorage.setItem(CKEY, String(n)); } catch (e) {} };
 
   const btn = document.getElementById("btn");
   const countEl = document.getElementById("count");
@@ -61,7 +65,7 @@
     set(v) { liked = v; try { v ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY); } catch (e) {} },
   };
   function render(count, on) {
-    countEl.textContent = Math.max(0, Number(count) || 0);
+    if (count === null) { countEl.textContent = ""; } else { countEl.textContent = Math.max(0, Number(count) || 0); saveCount(Math.max(0, Number(count) || 0)); }
     btn.classList.toggle("on", on);
     btn.setAttribute("aria-pressed", String(on));
   }
@@ -73,13 +77,13 @@
     return json.count;
   }
   async function load() {
-    render(0, store.get());
-    try { render(await call(""), store.get()); } catch (e) { console.warn("load failed", e); }
+    render(lastCount(), store.get());   // 기억해둔 숫자를 먼저 보여주고
+    try { render(await call(""), store.get()); } catch (e) { console.warn("load failed", e); }   // 최신 숫자로 교체
   }
   btn.addEventListener("click", async () => {
     if (btn.getAttribute("aria-busy") === "true") return;
     const wasOn = store.get();
-    const before = Number(countEl.textContent) || 0;
+    const before = countEl.textContent === "" ? (lastCount() || 0) : (Number(countEl.textContent) || 0);
     // 화면 먼저 바꾸고, 서버 저장이 실패하면 원래대로 되돌림
     render(before + (wasOn ? -1 : 1), !wasOn);
     if (!wasOn) { btn.classList.remove("pop"); void btn.offsetWidth; btn.classList.add("pop"); }
